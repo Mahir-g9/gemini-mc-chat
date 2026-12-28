@@ -15,9 +15,81 @@ function ensureBotExists(player) {
   });
 }
 
+function isFlatAt(dim, cx, y, cz, radius = 1) {
+  const baseBlock = dim.getBlock({ x: cx, y, z: cz });
+  if (!baseBlock || baseBlock.isAir || baseBlock.isLiquid) return false;
+
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) {
+      const ground = dim.getBlock({ x: cx + dx, y, z: cz + dz });
+      const head = dim.getBlock({ x: cx + dx, y: y + 1, z: cz + dz });
+      const above = dim.getBlock({ x: cx + dx, y: y + 2, z: cz + dz });
+      if (!ground || ground.isAir || ground.isLiquid) return false;
+      if (!head || !above || !head.isAir || !above.isAir) return false;
+    }
+  }
+  return true;
+}
+
+function findNearestFlatSpot(dim, origin, scanRadius = 6) {
+  const ox = Math.floor(origin.x);
+  const oy = Math.floor(origin.y) - 1;
+  const oz = Math.floor(origin.z);
+
+  for (let r = 0; r <= scanRadius; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dy = -2; dy <= 2; dy++) {
+          const x = ox + dx;
+          const y = oy + dy;
+          const z = oz + dz;
+          if (isFlatAt(dim, x, y, z, 1)) {
+            return { x: x + 0.5, y: y + 1, z: z + 0.5, groundY: y };
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function placeBotOnFlatGround(player) {
+  system.run(() => {
+    const dim = player.dimension;
+    const bots = dim.getEntities({ tags: [AI_TAG] });
+    const bot = bots[0];
+    if (!bot) {
+      player.sendMessage("§c[Gemini] Spawn the Gemini NPC first with !ai hello.");
+      return;
+    }
+
+    const spot = findNearestFlatSpot(dim, bot.location, 6);
+    if (!spot) {
+      player.sendMessage("§e[Gemini] No flat 3x3 area found within 6 blocks.");
+      return;
+    }
+
+    const x = Math.floor(spot.x);
+    const z = Math.floor(spot.z);
+    const y = spot.groundY;
+
+    dim.runCommand("fill " + (x - 1) + " " + (y + 1) + " " + (z - 1) + " " + (x + 1) + " " + (y + 3) + " " + (z + 1) + " air");
+    dim.runCommand("fill " + (x - 1) + " " + y + " " + (z - 1) + " " + (x + 1) + " " + y + " " + (z + 1) + " smooth_stone");
+    dim.runCommand("tp @e[tag=" + AI_TAG + ",c=1] " + spot.x + " " + spot.y + " " + spot.z);
+
+    player.sendMessage("§a[Gemini] Flat spot ready at " + x + ", " + spot.y + ", " + z + ".");
+  });
+}
+
 world.beforeEvents.chatSend.subscribe((ev) => {
   const msg = ev.message.trim();
   const sender = ev.sender;
+
+  if (msg === "!aiflat") {
+    ev.cancel = true;
+    placeBotOnFlatGround(sender);
+    return;
+  }
 
   if (!msg.startsWith("!ai ")) return;
   ev.cancel = true;
