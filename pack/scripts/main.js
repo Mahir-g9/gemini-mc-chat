@@ -81,9 +81,7 @@ function placeBotOnFlatGround(player) {
   });
 }
 
-const chatEvents = world.beforeEvents?.chatSend ?? world.afterEvents?.chatSend;
-if (!chatEvents) { console.warn("[Gemini] No chatSend event available"); }
-else chatEvents.subscribe((ev) => {
+
   const msg = ev.message.trim();
   const sender = ev.sender;
 
@@ -161,19 +159,16 @@ if (system.beforeEvents?.startup?.subscribe) {
 }
 
 // GEMINI_MULTI_CMD_START
-const GEMINI_PREFIXES = ["!", "."];
-const GEMINI_ALIASES = ["ai", "gemini", "gemini:ai"];
-
-function handleGeminiPrompt(sender, rawText) {
-  const text = String(rawText ?? "").trim();
-  if (!sender || !text) return;
+function geminiRunPrompt(sender, text) {
+  const prompt = String(text ?? "").trim();
+  if (!sender || !prompt) return;
   if (typeof ensureBotExists === "function") ensureBotExists(sender);
   sender.sendMessage("§7[Gemini] Sending request...");
   if (typeof SERVER_URL !== "undefined" && typeof fetch === "function") {
     fetch(SERVER_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ player: sender.name, message: text }),
+      body: JSON.stringify({ player: sender.name, message: prompt }),
     })
       .then(async (r) => {
         const d = await r.json();
@@ -184,55 +179,42 @@ function handleGeminiPrompt(sender, rawText) {
   }
 }
 
-function parseGeminiPrefix(msg) {
-  const t = String(msg ?? "").trim();
-  for (const p of GEMINI_PREFIXES) {
-    if (!t.startsWith(p)) continue;
-    const rest = t.slice(p.length);
-    for (const name of ["gemini:ai", "gemini", "ai"]) {
-      if (rest === name) return "";
-      if (rest.startsWith(name + " ")) return rest.slice(name.length + 1).trim();
-    }
-  }
-  return null;
-}
-
-if (system.beforeEvents?.startup?.subscribe) {
-  system.beforeEvents.startup.subscribe((ev) => {
-    const reg = ev.customCommandRegistry;
-    if (!reg) return;
-    for (const name of GEMINI_ALIASES) {
-      reg.registerCommand(
-        {
-          name,
-          description: "Ask Gemini AI",
-          permissionLevel: 0,
-          mandatoryParameters: [{ name: "prompt", type: "String" }],
-        },
-        (origin, prompt) => {
-          handleGeminiPrompt(origin?.sourceEntity, prompt);
-          return { status: 0 };
-        }
-      );
-    }
-    reg.registerCommand(
-      { name: "gemini:aiflat", description: "Place Gemini bot on flat ground", permissionLevel: 0 },
-      (origin) => {
-        const sender = origin?.sourceEntity;
-        if (sender && typeof placeBotOnFlatGround === "function") placeBotOnFlatGround(sender);
-        return { status: 0 };
+try {
+  if (system?.beforeEvents?.startup?.subscribe) {
+    system.beforeEvents.startup.subscribe((ev) => {
+      const reg = ev.customCommandRegistry;
+      if (!reg) return;
+      for (const name of ["ai", "gemini", "gemini:ai"]) {
+        try {
+          reg.registerCommand(
+            { name, description: "Ask Gemini AI", permissionLevel: 0, mandatoryParameters: [{ name: "prompt", type: "String" }] },
+            (origin, prompt) => { geminiRunPrompt(origin?.sourceEntity, prompt); return { status: 0 }; }
+          );
+        } catch (_) {}
       }
-    );
-  });
-}
+      try {
+        reg.registerCommand(
+          { name: "gemini:aiflat", description: "Place Gemini bot on flat ground", permissionLevel: 0 },
+          (origin) => {
+            const sender = origin?.sourceEntity;
+            if (sender && typeof placeBotOnFlatGround === "function") placeBotOnFlatGround(sender);
+            return { status: 0 };
+          }
+        );
+      } catch (_) {}
+    });
+  }
+} catch (_) {}
 
-const beforeChat = world.beforeEvents?.chatSend;
-if (beforeChat?.subscribe) {
-  beforeChat.subscribe((ev) => {
-    const prompt = parseGeminiPrefix(ev.message);
-    if (prompt === null) return;
-    if (ev.cancel !== undefined) ev.cancel = true;
-    system.run(() => handleGeminiPrompt(ev.sender, prompt || "hi"));
+if (system?.afterEvents?.scriptEventReceive?.subscribe) {
+  system.afterEvents.scriptEventReceive.subscribe((ev) => {
+    if (ev.id !== "gemini:ai" && ev.id !== "gemini:aiflat") return;
+    const player = ev.sourceEntity ?? world.getAllPlayers?.()[0];
+    if (ev.id === "gemini:aiflat") {
+      if (player && typeof placeBotOnFlatGround === "function") placeBotOnFlatGround(player);
+      return;
+    }
+    geminiRunPrompt(player, ev.message);
   });
 }
 // GEMINI_MULTI_CMD_END
