@@ -80,6 +80,7 @@ function placeBotOnFlatGround(player) {
     player.sendMessage("§a[Gemini] Flat spot ready at " + x + ", " + spot.y + ", " + z + ".");
   });
 }
+function __geminiLegacyChatHandler(ev) {
 
 
   const msg = ev.message.trim();
@@ -111,7 +112,7 @@ function placeBotOnFlatGround(player) {
     .catch((err) => {
       sender.sendMessage("§c[Gemini Error] " + err.message);
     });
-});
+}
 
 
 if (system.beforeEvents?.startup?.subscribe) {
