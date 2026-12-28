@@ -81,18 +81,20 @@ function placeBotOnFlatGround(player) {
   });
 }
 
-world.beforeEvents.chatSend.subscribe((ev) => {
+const chatEvents = world.beforeEvents?.chatSend ?? world.afterEvents?.chatSend;
+if (!chatEvents) { console.warn("[Gemini] No chatSend event available"); }
+else chatEvents.subscribe((ev) => {
   const msg = ev.message.trim();
   const sender = ev.sender;
 
   if (msg === "!aiflat") {
-    ev.cancel = true;
+    if (ev.cancel !== undefined) ev.cancel = true;
     placeBotOnFlatGround(sender);
     return;
   }
 
   if (!msg.startsWith("!ai ")) return;
-  ev.cancel = true;
+  if (ev.cancel !== undefined) ev.cancel = true;
   ensureBotExists(sender);
 
   const prompt = msg.slice(4).trim();
