@@ -114,3 +114,48 @@ else chatEvents.subscribe((ev) => {
       sender.sendMessage("§c[Gemini Error] " + err.message);
     });
 });
+
+
+if (system.beforeEvents?.startup?.subscribe) {
+  system.beforeEvents.startup.subscribe((ev) => {
+    const reg = ev.customCommandRegistry;
+    if (!reg) return;
+    reg.registerCommand(
+      { name: "gemini:aiflat", description: "Place Gemini bot on flat ground", permissionLevel: 0 },
+      (origin) => {
+        const sender = origin?.sourceEntity;
+        if (sender && typeof placeBotOnFlatGround === "function") placeBotOnFlatGround(sender);
+        return { status: 0 };
+      }
+    );
+    reg.registerCommand(
+      {
+        name: "gemini:ai",
+        description: "Send a prompt to Gemini",
+        permissionLevel: 0,
+        mandatoryParameters: [{ name: "prompt", type: "String" }],
+      },
+      (origin, prompt) => {
+        const sender = origin?.sourceEntity;
+        const text = String(prompt ?? "").trim();
+        if (!sender || !text) return { status: 0 };
+        if (typeof ensureBotExists === "function") ensureBotExists(sender);
+        sender.sendMessage("§7[Gemini] Sending request...");
+        if (typeof SERVER_URL !== "undefined" && typeof fetch === "function") {
+          fetch(SERVER_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ player: sender.name, message: text }),
+          })
+            .then(async (r) => {
+              const d = await r.json();
+              if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+              sender.sendMessage("§a[Gemini] §f" + d.reply);
+            })
+            .catch((e) => sender.sendMessage("§c[Gemini Error] " + e.message));
+        }
+        return { status: 0 };
+      }
+    );
+  });
+}
