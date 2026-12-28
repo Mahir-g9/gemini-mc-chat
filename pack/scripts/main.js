@@ -159,3 +159,80 @@ if (system.beforeEvents?.startup?.subscribe) {
     );
   });
 }
+
+// GEMINI_MULTI_CMD_START
+const GEMINI_PREFIXES = ["!", "."];
+const GEMINI_ALIASES = ["ai", "gemini", "gemini:ai"];
+
+function handleGeminiPrompt(sender, rawText) {
+  const text = String(rawText ?? "").trim();
+  if (!sender || !text) return;
+  if (typeof ensureBotExists === "function") ensureBotExists(sender);
+  sender.sendMessage("§7[Gemini] Sending request...");
+  if (typeof SERVER_URL !== "undefined" && typeof fetch === "function") {
+    fetch(SERVER_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ player: sender.name, message: text }),
+    })
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+        sender.sendMessage("§a[Gemini] §f" + d.reply);
+      })
+      .catch((e) => sender.sendMessage("§c[Gemini Error] " + e.message));
+  }
+}
+
+function parseGeminiPrefix(msg) {
+  const t = String(msg ?? "").trim();
+  for (const p of GEMINI_PREFIXES) {
+    if (!t.startsWith(p)) continue;
+    const rest = t.slice(p.length);
+    for (const name of ["gemini:ai", "gemini", "ai"]) {
+      if (rest === name) return "";
+      if (rest.startsWith(name + " ")) return rest.slice(name.length + 1).trim();
+    }
+  }
+  return null;
+}
+
+if (system.beforeEvents?.startup?.subscribe) {
+  system.beforeEvents.startup.subscribe((ev) => {
+    const reg = ev.customCommandRegistry;
+    if (!reg) return;
+    for (const name of GEMINI_ALIASES) {
+      reg.registerCommand(
+        {
+          name,
+          description: "Ask Gemini AI",
+          permissionLevel: 0,
+          mandatoryParameters: [{ name: "prompt", type: "String" }],
+        },
+        (origin, prompt) => {
+          handleGeminiPrompt(origin?.sourceEntity, prompt);
+          return { status: 0 };
+        }
+      );
+    }
+    reg.registerCommand(
+      { name: "gemini:aiflat", description: "Place Gemini bot on flat ground", permissionLevel: 0 },
+      (origin) => {
+        const sender = origin?.sourceEntity;
+        if (sender && typeof placeBotOnFlatGround === "function") placeBotOnFlatGround(sender);
+        return { status: 0 };
+      }
+    );
+  });
+}
+
+const beforeChat = world.beforeEvents?.chatSend;
+if (beforeChat?.subscribe) {
+  beforeChat.subscribe((ev) => {
+    const prompt = parseGeminiPrefix(ev.message);
+    if (prompt === null) return;
+    if (ev.cancel !== undefined) ev.cancel = true;
+    system.run(() => handleGeminiPrompt(ev.sender, prompt || "hi"));
+  });
+}
+// GEMINI_MULTI_CMD_END
